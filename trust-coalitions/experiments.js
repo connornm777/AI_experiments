@@ -8,6 +8,12 @@ const { Sim, measure } = require("./sim.js");
 
 const TAIL = 100; // rounds at the end over which activity is averaged
 
+// Every sweep but the last two uses depth 1, as in the paper.
+const BASE = { depth: 1 };
+const CAPS = { "depth 1": { depth: 1 }, "depth 2": { depth: 2 }, "depth 3": { depth: 3 },
+  "infinite, echo limit 0.5": { echoLimit: 0.5 }, "infinite, echo limit 0.9 (default)": {},
+  "infinite, echo limit 0.99": { echoLimit: 0.99 }, "infinite, plain inverse": { echoLimit: Infinity } };
+
 // Each row is [label, options, options to switch to after camps had time to form].
 const SWEEPS = {
   "How fast feelings fade": [0.02, 0.05, 0.08, 0.1, 0.12, 0.2].map((forgetting) => [String(forgetting), { forgetting }]),
@@ -26,10 +32,12 @@ const SWEEPS = {
     ["coefficients never change", { learning: 0 }],
   ],
   "Number of players": [8, 16, 24, 40].map((n) => [String(n), { n }]),
+  "Depth of caring": Object.entries(CAPS).map(([label, o]) => [label, { depth: Infinity, ...o }]),
+  "How fast feelings fade, at infinite depth": [0.02, 0.05, 0.08, 0.1, 0.12].map((forgetting) => [String(forgetting), { depth: Infinity, forgetting }]),
 };
 
 function trial({ options, then, seed, rounds }) {
-  const sim = new Sim({ ...options, seed });
+  const sim = new Sim({ ...BASE, ...options, seed });
   if (then) { sim.run(200); Object.assign(sim.p, then); }
   sim.run(rounds - TAIL);
   let gifts = 0, raids = 0, wealth = 0, wellbeing = 0;

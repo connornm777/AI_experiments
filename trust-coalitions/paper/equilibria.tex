@@ -1,0 +1,295 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,enumitem,pgfplots}
+\usepackage[hidelinks]{hyperref}
+\pgfplotsset{compat=1.17}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newcommand{\sgn}{\operatorname{sgn}}
+\newcommand{\fgt}{\varphi}
+\newcommand{\avg}[1]{\langle #1\rangle}
+\title{Trust, hostility and coalitions:\\ a model and its equilibria}
+\author{Written with Claude}
+\date{30 December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+We study players whose utility is their own wellbeing plus signed coefficients on the wellbeing of others, where the squares of each player's coefficients sum to one. Players give to or raid each other, and coefficients move with the effect of each action. In simulation, self-interested players usually split into two hostile camps. We ask whether that is provable. Three things are. A two-camp pattern of signs, once reached, persists for as long as nobody raids inside their own camp. Among patterns in which everyone is a friend or an enemy, only those with at most two camps are reinforced by every raid between enemies. And when learning is slow relative to forgetting, players stay close to self-interest. So two camps are \emph{an} equilibrium, not \emph{the} equilibrium: every way of dividing the players is one, and other parameters give self-interest, universal hostility or universal friendship. We do not have a proof that the system reaches two camps from self-interest. That part rests on simulation. Finally, we let players care about each other's utility without limit, which means inverting the matrix of coefficients. The plain inverse reverses the meaning of friendship once camps are strong. A damped version keeps it, and gives two camps at permanent war.
+\end{abstract}
+
+\section{The model}
+
+There are $n$ players. Player $i$ holds resources $r_i\ge 0$ with wellbeing $v_i=\log(1+r_i)$, and has coefficients $c_{ij}$ on every player $j$. Utility is
+\begin{equation}
+U_i=\sum_{j=1}^n c_{ij}v_j ,\qquad \sum_{j=1}^n c_{ij}^2=1 .
+\label{eq:utility}
+\end{equation}
+Everyone starts self-interested: $c_{ii}=1$ and $c_{ij}=0$ for $j\ne i$. Here players care about others' wellbeing, which the code calls depth~1. Section~\ref{sec:inf} replaces $v_j$ by $U_j$, so that players care about others' \emph{utility}. Everything before that section is about depth~1.
+
+\paragraph{Each round.} Resources shrink by 10\%, and each player has a 25\% chance of a random find. Every coefficient on another player is multiplied by $1-\fgt$ (\emph{forgetting}), and rows are rescaled to satisfy \eqref{eq:utility}. Then each player, in random order, takes the action with the highest expected utility:
+\begin{itemize}[nosep]
+\item \textbf{Give} 10\%, 25\% or 50\% of $r_i$ to some $j$.
+\item \textbf{Raid} some $j$ for 40\% of $r_j$, of which a quarter is wasted. We write $g>0$ for the raider's gain in wellbeing if the raid succeeds and $l>0$ for the target's loss.
+\item \textbf{Rest.}
+\end{itemize}
+With small probability a player instead makes a random gift.
+
+\paragraph{Taking sides.} When $i$ raids $j$, a bystander $a$ compares the stake $G_a=c_{ai}g-c_{aj}l$ with the cost of fighting. They join the raider if $\tfrac12G_a$ exceeds the cost, join the target if $-\tfrac12G_a$ does, and otherwise stay out. Costs are non-negative, so \emph{a player who joins takes the side given by the sign of} $G_a$. Set $s_a=+1$ for the raiding side (including $i$), $s_a=-1$ for the defending side (including $j$), and $s_a=0$ for those who stay out. The raid succeeds with probability $A^2/(A^2+D^2)$ for sides of size $A$ and $D$, and everyone who fights burns 8\% of their resources.
+
+\paragraph{Learning.} Suppose an action by $i$ towards $j$ would change wellbeing by $e_i$ and $e_j$. Player $k$ judges it by
+\begin{equation}
+J_k=\lambda_{ki}c_{ki}e_i+\lambda_{kj}c_{kj}e_j,\qquad
+\lambda_{km}=\begin{cases}1&m=k\\ \sigma&m\neq k,\end{cases}
+\label{eq:judge}
+\end{equation}
+where $\sigma\in[0,1]$ is \emph{solidarity}. With learning rate $\eta$, the update for all $a\neq k$ is
+\begin{equation}
+c_{ka}\;\leftarrow\;c_{ka}+\eta\,s_a J_k ,
+\label{eq:update}
+\end{equation}
+after which row $k$ is rescaled. For a raid $(e_i,e_j)=(g,-l)$. For a gift $e_i<0<e_j$, and only the giver is judged ($s_i=1$, all other $s_a=0$). People are judged by the side they took, whoever wins. The defaults are $n=24$, $\eta=0.05$, $\fgt=0.05$ and $\sigma=0.5$.
+
+\paragraph{Two useful facts.} Neither forgetting nor \eqref{eq:update} changes $c_{kk}$ except by rescaling, so $c_{kk}>0$ always. Rescaling multiplies a row by a positive number, so it changes neither the signs in a row nor the ratios
+\begin{equation}
+y_{ka}=c_{ka}/c_{kk}.
+\end{equation}
+
+\section{What can be proved}
+
+\begin{definition}
+Let $x\in\{-1,+1\}^n$ assign each player to a camp. The coefficients have the \emph{two-camp pattern} $x$ if $x_kx_a c_{ka}>0$ for all $a\ne k$: positive inside a camp, negative across.
+\end{definition}
+
+\begin{theorem}[Two camps persist]\label{thm:persist}
+Suppose there are no random gifts, $0\le\fgt<1$ and $\eta\sigma\log 2<1$. If the coefficients have the two-camp pattern $x$, they keep it for as long as no player raids a member of their own camp. This holds for camps of any size.
+\end{theorem}
+\begin{proof}
+Forgetting and rescaling preserve signs, so only actions matter.
+
+\emph{A raid across camps.} Let $i$ raid $j$ with $x_i=+1$ and $x_j=-1$; the other case follows by exchanging the camps' labels. For any player $a\ne i,j$, the pattern gives $\sgn c_{ai}=x_a$ and $\sgn c_{aj}=-x_a$, so $G_a=c_{ai}g-c_{aj}l$ has sign $x_a$. Hence $s_a\in\{0,x_a\}$. Also $s_i=1=x_i$ and $s_j=-1=x_j$. For judgements, a bystander has $J_k=\sigma G_k$, which has sign $x_k$ or is zero. The raider has $J_i=c_{ii}g-\sigma c_{ij}l>0$ and the target has $J_j=\sigma c_{ji}g-c_{jj}l<0$. In every case $x_kJ_k\ge0$ and $x_as_a\ge0$, so the change in $c_{ka}$ satisfies $x_kx_a(\eta s_aJ_k)\ge0$. Every change pushes a coefficient further in the direction it already has.
+
+\emph{A gift.} Giving to someone with a negative coefficient lowers the giver's utility, so chosen gifts stay inside a camp. Let $i$ give to $j$ with $x_i=x_j$. Only coefficients on $i$ change. For a bystander $k$,
+\[
+c_{ki}\leftarrow c_{ki}\bigl(1-\eta\sigma|e_i|\bigr)+\eta\sigma c_{kj}e_j ,
+\]
+and for the receiver $c_{ji}\leftarrow c_{ji}(1-\eta\sigma|e_i|)+\eta c_{jj}e_j$. Giving at most half of $r_i$ costs $|e_i|\le\log\frac{1+r_i}{1+r_i/2}<\log2$, so both brackets are positive. Since $c_{kj}$ has the same sign as $c_{ki}$, and $c_{ji}$, $c_{jj}$ and $e_j$ are positive, the signs are kept.
+\end{proof}
+
+\begin{remark}
+A raid by $i$ on a campmate $j$ is never chosen if $c_{ii}g\le c_{ij}l$, because its expected utility is then negative. So the condition in the theorem can fail only when self-care is large relative to care for campmates. In simulation, once camps formed at the default settings, no raid happened inside a camp in the rounds we measured, and no sign changed even with random gifts switched on.
+\end{remark}
+
+Theorem~\ref{thm:persist} answers half the question: two camps are self-sustaining, and there are $2^{n-1}-1$ ways to divide $n$ players into two non-empty camps, each with this property. The next result says why there are not three.
+
+\begin{theorem}[Only two camps are fully reinforced]\label{thm:two}
+Let $\sigma>0$, and suppose all coefficients are non-zero with $\sgn c_{ka}=\sgn c_{ak}=S_{ka}$. Consider raids between enemies.
+\begin{enumerate}[label=(\alph*),nosep]
+\item If $i$ raids $j$ and a bystander $k$ is a friend of both or an enemy of both, then, unless $J_k=0$, exactly one of $c_{ki}$ and $c_{kj}$ is pushed towards the opposite sign.
+\item If $k$ is a friend of one and an enemy of the other, both are reinforced.
+\item Hence every raid between enemies reinforces every bystander's opinion of both parties, for all $g,l>0$, if and only if the players form at most two camps.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+By \eqref{eq:update}, $c_{ki}$ changes by $\eta J_k$ and $c_{kj}$ by $-\eta J_k$, where $J_k=\sigma(c_{ki}g-c_{kj}l)$. The two changes have opposite signs. If $c_{ki}$ and $c_{kj}$ share a sign, one change must oppose it, which proves (a). If $c_{ki}>0>c_{kj}$ then $J_k>0$ and both are reinforced, and the reverse case is the same, which proves (b).
+
+For (c), parts (a) and (b) show the condition holds exactly when no triangle has signs $(+,+,-)$ or $(-,-,-)$: in both, some enemy pair has a third player who feels the same way about each, and $J_k\neq0$ for all but one ratio $g/l$. With no $(+,+,-)$ triangle, a friend of a friend is a friend, so friendship divides the players into camps with hostility between them. With no $(-,-,-)$ triangle there are no three mutually hostile camps. So there are at most two. Conversely, with at most two camps neither triangle occurs.
+\end{proof}
+
+The last step is the structure theorem of Cartwright and Harary~\cite{ch}. The new part is that this model's learning rule \emph{implements} structural balance, because judging people by what they do to those you care about is what erodes unbalanced triangles. With three equal camps and equal strengths $b$, a member of the uninvolved camp has $J_k=\sigma b(l-g)$. Any raid in which the target's loss differs from the raider's gain therefore tilts the third camp towards one side.
+
+Theorem~\ref{thm:two} concerns the direction of each push, not where the system ends up. An eroded coefficient need not change sign, because other events can offset the push.
+
+\begin{proposition}[Self-interest at slow learning]\label{prop:ego}
+Suppose every wellbeing effect satisfies $|e|\le E$, and let $\sigma>0$ and $q=(1+2\eta\sigma E)^n$. If $(1-\fgt)q<1$, then starting from self-interest, for all time and all $a\ne k$,
+\begin{equation}
+\frac{|c_{ka}|}{c_{kk}}\;\le\;Y^*=\frac{q-1}{2\sigma\,\bigl(1-(1-\fgt)q\bigr)} .
+\label{eq:egobound}
+\end{equation}
+For fixed $\fgt>0$, $Y^*\to0$ as $\eta\to0$.
+\end{proposition}
+\begin{proof}
+Work with the ratios, which rescaling leaves unchanged, and let $Y=\max_{k,\,a\neq k}|y_{ka}|$. From \eqref{eq:judge}, $|J_k|/c_{kk}\le E+\sigma YE$ if $k$ is the actor or target and at most $2\sigma YE$ otherwise, so in all cases $|J_k|/c_{kk}\le E(1+2\sigma Y)$. Each action changes any given ratio at most once, so one action takes $Y$ to at most $(1+2\eta\sigma E)Y+\eta E$. A round is one forgetting step and at most $n$ actions, giving
+\[
+Y\;\to\;\text{at most}\quad(1-\fgt)\,qY+\frac{q-1}{2\sigma} .
+\]
+This map is increasing with slope below one and fixed point $Y^*$, and $Y=0$ at the start, so $Y\le Y^*$ throughout. As $\eta\to0$, $q\to1$ and $Y^*\to0$.
+\end{proof}
+
+The bound is far from tight, because it assumes that every action pushes the same coefficient the same way with the largest possible effect. What it establishes is that a self-interested regime exists.
+
+\begin{proposition}[No friendship without taking sides]\label{prop:none}
+If bystanders cannot join fights, $\sigma=0$, and there are no random gifts, then starting from self-interest no player ever has a positive coefficient on another.
+\end{proposition}
+\begin{proof}
+Suppose all $c_{ka}\le0$ for $a\ne k$, as at the start. No gift is chosen, since giving would lower the giver's utility. In a raid of $j$ by $i$, bystanders have $J_k=0$. The raider has $J_i=c_{ii}g>0$ and judges only $j$, with $s_j=-1$, so $c_{ij}$ falls. The target has $J_j=-c_{jj}l<0$ and judges only $i$, with $s_i=+1$, so $c_{ji}$ falls. Forgetting and rescaling keep signs, so the property persists.
+\end{proof}
+
+\section{What can be derived approximately}
+
+\paragraph{How much conflict camps need.} Take a two-camp state in which player $k$ has $c_{ka}=b\,x_kx_a$ for all $a\neq k$, and suppose everyone takes part in every raid. For a bystander, \eqref{eq:update} multiplies $b$ by exactly $1+\eta\sigma(g+l)$ and leaves $c_{kk}$ alone, while forgetting multiplies $b$ by $1-\fgt$ each round. Ignoring gifts and the rounds in which $k$ is personally involved, $b/c_{kk}$ neither grows nor shrinks when the number of raids per round is
+\begin{equation}
+R^*\approx\frac{-\log(1-\fgt)}{\eta\,\sigma\,\avg{g+l}} .
+\label{eq:raids}
+\end{equation}
+With fewer raids, care drains back to the self, and self-interested players raid more. With more, self-care shrinks and players prefer giving. So the level of conflict should regulate itself near $R^*$: \emph{the camps fight about as often as is needed to remember that they are enemies.}
+
+\paragraph{When camps dissolve.} There can be at most $n$ raids per round. Setting $R^*=n$ gives the fastest forgetting that camps can survive,
+\begin{equation}
+\fgt_{\max}\approx1-\exp\bigl(-\eta\sigma n\avg{g+l}\bigr).
+\label{eq:dissolve}
+\end{equation}
+
+\paragraph{When camps form.} For small $\eta$ and $\fgt$ the ratios follow, on average, an equation of the form $\dot y=\eta F(y)-\fgt y$, so its equilibria depend on $\eta$ and $\fgt$ only through $\fgt/\eta$. The threshold for leaving self-interest should therefore be a fixed value of $\fgt/\eta$. If raiders and targets were uniformly random, with $\rho$ raids per player per round and no joining, then averaging \eqref{eq:update} shows that differences between $k$'s opinions of others grow at rate $\eta\sigma\rho\avg{g+l}-\fgt$. That suggests a threshold of $\fgt/\eta\approx\sigma\rho\avg{g+l}\approx0.44$ at the default $\sigma$. The estimate ignores fluctuations and the fact that raiders choose their targets.
+
+\section{Comparison with simulation}
+
+All runs use depth~1 and the defaults unless stated, with 8 random seeds per setting. They can be repeated with \texttt{node equilibria.js}.
+
+\paragraph{Conflict level.} Figure~\ref{fig:raids} compares \eqref{eq:raids} with the measured rate, using the measured $\avg{g+l}$. For the 13 settings with $n=24$, forgetting varies thirtyfold and the measured rate is 2 to about 30\% above the prediction, and within 10\% for all but the two lowest rates. The formula fails for larger groups: $n=32$ gives $0.84$ raids per round against a prediction of $1.87$, and $n=40$ gives $8.20$ against $2.00$. We have not explained this. The neglected effect of gifts is one candidate.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{loglogaxis}[width=0.72\textwidth,height=0.5\textwidth,xmin=0.3,xmax=20,ymin=0.3,ymax=20,
+xlabel={Predicted raids per round},ylabel={Measured raids per round},
+xtick={0.5,1,2,5,10,20},ytick={0.5,1,2,5,10,20},log ticks with fixed point,
+axis lines=left,tick align=outside,legend style={draw=none,at={(0.03,0.97)},anchor=north west,cells={anchor=west}}]
+\addplot[gray,domain=0.3:20,samples=2,forget plot]{x};
+\addplot[only marks,mark=*,mark size=2.3pt,color=blue!65!black] coordinates{(0.39,0.51)(0.75,0.79)(1.74,1.81)(2.75,2.94)(4.22,4.43)(7.44,7.73)(12.51,13.03)(8.49,8.64)(3.41,3.52)(0.96,1.03)(3.36,3.45)(0.95,1.01)(0.54,0.60)};
+\addlegendentry{$n=24$, varying $\fgt$, $\sigma$ or $\eta$}
+\addplot[only marks,mark=triangle,mark size=3pt,thick,color=orange!85!black] coordinates{(2.05,2.27)(1.85,1.97)(1.87,0.84)(2.00,8.20)};
+\addlegendentry{$n=8,16,32,40$}
+\node[anchor=north west,font=\small] at (axis cs:2.05,8.0){$n=40$};
+\node[anchor=north west,font=\small] at (axis cs:1.95,0.84){$n=32$};
+\end{loglogaxis}
+\end{tikzpicture}
+\caption{Raids per round in a two-camp state against equation~\eqref{eq:raids}. The line marks equality.}
+\label{fig:raids}
+\end{figure}
+
+\paragraph{Dissolution.} With $\avg{g+l}\approx0.98$, equation \eqref{eq:dissolve} gives $\fgt_{\max}\approx0.44$. Planted camps survived in 8 of 8 runs at $\fgt=0.44$, in 7 of 8 at $0.46$ and in none at $0.50$.
+
+\paragraph{Formation.} Table~\ref{tab:form} supports the claim that the threshold depends on $\fgt/\eta$. Without joining it lies between $0.75$ and $1$ for all three learning rates. That is about twice the estimate of $0.44$, so the averaging argument gets the scaling right but not the value. With joining the threshold is higher and drifts slightly with $\eta$.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lcccccccc}
+\toprule
+& \multicolumn{3}{c}{Joining off, $\fgt/\eta=$} & \multicolumn{5}{c}{Joining on, $\fgt/\eta=$}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-9}
+Learning rate & 0.75 & 1 & 1.5 & 1 & 1.5 & 2 & 2.5 & 3\\
+\midrule
+$\eta=0.05$ & 8 & 0 & 0 & 8 & 8 & 5 & 0 & 0\\
+$\eta=0.1$  & 8 & 0 & 0 & 8 & 8 & 8 & 5 & 0\\
+$\eta=0.2$  & 8 & 1 & 0 & 8 & 8 & 8 & 8 & 1\\
+\bottomrule
+\end{tabular}
+\caption{Runs out of 8 that had two camps after 800 rounds, starting from self-interest.}
+\label{tab:form}
+\end{table}
+
+\paragraph{Starting from other patterns.} Table~\ref{tab:planted} plants a pattern with equal strengths and runs the default model for 400 rounds. Two-camp patterns of every size tested kept their exact sizes, as Theorem~\ref{thm:persist} suggests. Three or four camps always merged into two, as Theorem~\ref{thm:two} suggests.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Planted & After 400 rounds & Mean sizes\\
+\midrule
+$23+1$, $22+2$, $18+6$, $12+12$ & same two camps, 8 of 8 each & unchanged\\
+$8+8+8$ & two camps, 8 of 8 & $16.0+8.0$\\
+$6+6+6+6$ & two camps, 8 of 8 & $12.8+11.3$\\
+$12+6+6$ & two camps, 8 of 8 & $17.3+6.8$\\
+$24$ (everyone friends) & two camps, 8 of 8 & $12.4+11.6$\\
+\bottomrule
+\end{tabular}
+\caption{Fate of planted patterns at the default settings.}
+\label{tab:planted}
+\end{table}
+
+\section{The equilibria}
+
+The model never comes to rest, since finds, raids and gifts continue. ``Equilibrium'' here means a pattern of coefficients that sustains itself. We find four.
+
+\begin{description}[style=nextline]
+\item[Two camps.] Self-sustaining by Theorem~\ref{thm:persist}, for any division of the players. Observed up to $\fgt\approx0.44$.
+\item[Self-interest.] Nobody cares much about anyone, and nearly everyone raids on every turn. It is guaranteed when learning is slow enough (Proposition~\ref{prop:ego}) and is observed at the default learning rate from about $\fgt=0.12$.
+\item[Universal hostility.] With neither joining nor solidarity there are no friendships (Proposition~\ref{prop:none}). At a high learning rate ($\eta=0.5$) self-care falls to $0.13$ and players care mostly about harming others.
+\item[Universal friendship.] With no forgetting at all, a population that starts as friends stayed united in 8 of 8 runs over 1000 rounds. With $\fgt=0.005$ it split in all 8.
+\end{description}
+
+\paragraph{Two outcomes for the same parameters.} At the default learning rate, and for $\fgt$ between about $0.12$ and $0.44$, the first two coexist: self-interested players stay self-interested, and existing camps persist. History decides. Trust is harder to start than to keep.
+
+\paragraph{Unity needs an enemy.} Universal friendship is a two-camp pattern with one camp empty, so Theorem~\ref{thm:persist} applies to its signs until the first raid between friends. But equation \eqref{eq:raids} says that reinforcement comes from raids across camps, and here there are none. Forgetting returns care to the self until friends raid each other and the group splits. A single common enemy prevents this: $23+1$ was stable in all 8 runs.
+
+\paragraph{Between regimes.} Near the formation threshold without joining ($\fgt/\eta=1$), runs did not settle. Alliances existed, but about half of all signs changed over 400 rounds. We do not know whether this is a separate regime or slow convergence.
+
+\section{Infinite depth of caring}\label{sec:inf}
+
+Now let players care about each other's utility:
+\begin{equation}
+U_i=c_{ii}v_i+\sum_{j\ne i}c_{ij}U_j,\qquad\text{so}\qquad U=(I-O)^{-1}Dv ,
+\end{equation}
+with $D$ the diagonal and $O$ the off-diagonal part of the coefficient matrix. Write $W=(I-O)^{-1}D$. Decisions, side-taking and judgements use $W$ in place of $c$, and learning still changes $c$.
+
+When the spectral radius $\rho(O)$ is below one, $W=\sum_{k\ge0}O^kD$, the limit of ever deeper caring. Unit rows do not guarantee that. With equal strengths $b$ in two camps, $\rho(O)=(n-1)b$, which can reach $\sqrt{n-1}\approx4.8$ for $n=24$.
+
+\begin{proposition}[The plain inverse reverses friendship]\label{prop:flip}
+Let $c_{kk}=d>0$ and $c_{ka}=b\,x_kx_a$ for $a\neq k$, with $b>0$ and $(n-1)b\ne1$. Then for $a\ne k$
+\begin{equation}
+W_{ka}=\frac{d\,b\,x_kx_a}{(1+b)\,\bigl(1-(n-1)b\bigr)} .
+\end{equation}
+So once $(n-1)b>1$, campmates get negative weight and enemies positive weight.
+\end{proposition}
+\begin{proof}
+Here $I-O=(1+b)I-b\,xx^{\top}$ and $x^\top x=n$. The Sherman--Morrison formula gives
+\[
+(I-O)^{-1}=\frac1{1+b}\Bigl(I+\frac{b\,xx^\top}{1-(n-1)b}\Bigr),
+\]
+and multiplying by $dI$ gives the result.
+\end{proof}
+
+The inverse exists here, but it no longer describes deeper and deeper caring. In simulation, no run in 12 ended in two stable camps. Over rounds 200 to 300 of six runs, 92\% of raids hit someone on whom the raider had a \emph{positive} coefficient, and $\rho(O)$ averaged $1.3$. Coalitions that grow strong reverse and break up.
+
+\paragraph{Damping.} We therefore use $U=(I-\gamma O)^{-1}Dv$ with
+\begin{equation}
+\gamma=\min\{1,\ \theta/\rho(O)\},\qquad \theta=0.9 .
+\end{equation}
+This is the exact solution whenever $\rho(O)\le\theta$, and otherwise shrinks passed-on care just enough for the sum to converge. The code uses a slight overestimate of $\rho(O)$, which errs towards convergence.
+
+\begin{proposition}[Two camps under damping]\label{prop:damp}
+If the coefficients have the two-camp pattern $x$ and $\gamma\rho(O)<1$, then $x_kx_aW_{ka}\geq0$ for all $k,a$ and $W_{kk}>0$. Hence a raid across camps pushes no coefficient against the pattern, as in Theorem~\ref{thm:persist}.
+\end{proposition}
+\begin{proof}
+Let $X=\operatorname{diag}(x)$. The pattern says that $XOX$ has non-negative entries, so $XWX=\sum_k\gamma^k(XOX)^kD$ also does, and its $k=0$ term makes the diagonal positive. With $W$ in place of $c$, the raid part of the proof of Theorem~\ref{thm:persist} used only these signs.
+\end{proof}
+
+The gift part does not carry over. There, the weight that the update adds to $c_{ki}$ was proportional to $c_{ki}$ itself, and now it is not, so an over-generous gift inside a camp could in principle turn a weak tie.
+
+\paragraph{What the simulation shows.} With damping, all 12 runs ended in two camps, but 95\% of turns were spent raiding, against 8\% at depth~1. A likely reason is that every chain of caring ends in someone's self-coefficient: $W_{ka}$ is proportional to $c_{aa}$. When all self-care shrinks together, all weights shrink together, and a player's own wellbeing keeps its relative weight. At depth~1 that relative weight falls almost to zero, which is what lets campmates share. The result depends on $\theta$: with $\theta=0.5$ no camps formed at the default learning rate.
+
+\section{What remains open}
+
+\begin{enumerate}[nosep]
+\item \textbf{Convergence.} We have not proved that two camps are reached from self-interest. Theorem~\ref{thm:two} shows that other sign patterns are eroded, but it does not rule out cycles or lasting disorder. In related continuous models, where a matrix of opinions follows $\dot X=X^2$, convergence to balance is proved for generic starting points~\cite{marvel}, following simulations in~\cite{kul}. Our rule is different: it is random, bounded, asymmetric and driven by choices. Those proofs do not carry over directly.
+\item \textbf{The formation threshold}, whose scaling we can explain but not its value.
+\item \textbf{Large groups}, where \eqref{eq:raids} fails.
+\item \textbf{Geography and depth.} Everyone here can reach and observe everyone, and Theorem~\ref{thm:two} needs every pair to have an opinion of each other. On a sparse network more than two camps may be stable. At infinite depth, the thresholds of Section~3 have not been worked out.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{ch} D.~Cartwright and F.~Harary. Structural balance: a generalization of Heider's theory. \emph{Psychological Review} 63, 277--293, 1956.
+\bibitem{kul} K.~Ku{\l}akowski, P.~Gawro\'nski and P.~Gronek. The Heider balance: a continuous approach. \emph{International Journal of Modern Physics C} 16, 707--716, 2005. \href{https://arxiv.org/abs/physics/0501073}{arXiv:physics/0501073}.
+\bibitem{marvel} S.~A.~Marvel, J.~Kleinberg, R.~D.~Kleinberg and S.~H.~Strogatz. Continuous-time model of structural balance. \emph{Proceedings of the National Academy of Sciences} 108, 1771--1776, 2011. \href{https://arxiv.org/abs/1010.1814}{arXiv:1010.1814}.
+\end{thebibliography}
+\end{document}

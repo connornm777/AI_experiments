@@ -23,7 +23,8 @@
     forgetting: 0.05, // how fast feelings for others fade each round
     solidarity: 0.5, // 0: judge others only by what they do to me.
     //                  1: also judge them, fully, by what they do to those I care about
-    depth: 1, // 1: care about others' wellbeing. 2+: care about their caring too
+    depth: Infinity, // 1: care about others' wellbeing. 2+: about their utility, that many levels deep
+    echoLimit: 0.9, // infinite depth only: how strongly care may echo between players (below 1)
     selfFloor: 0, // least a player can care about themselves (0 to 1)
     explore: 0.03, // chance of an unprompted gift to a random player
   };
@@ -60,6 +61,50 @@
     row[i] = floor;
   }
 
+  // (I - g O)^-1 D for O and D the off-diagonal and diagonal parts of c, by Gauss-Jordan.
+  function solve(c, g) {
+    const n = c.length;
+    const a = c.map((row, i) => {
+      const x = new Float64Array(2 * n);
+      for (let j = 0; j < n; j++) x[j] = i === j ? 1 : -g * row[j];
+      x[n + i] = row[i];
+      return x;
+    });
+    for (let k = 0; k < n; k++) {
+      let best = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(a[i][k]) > Math.abs(a[best][k])) best = i;
+      [a[k], a[best]] = [a[best], a[k]];
+      const pivot = a[k][k] || 1e-12; // exactly singular: practically never happens
+      for (let j = k; j < 2 * n; j++) a[k][j] /= pivot;
+      for (let i = 0; i < n; i++) {
+        const f = a[i][k];
+        if (i !== k && f) for (let j = k; j < 2 * n; j++) a[i][j] -= f * a[k][j];
+      }
+    }
+    return a.map((x) => x.slice(n));
+  }
+
+  // Upper bound on the spectral radius of the off-diagonal part of c, within a few
+  // percent: the norm of its 64th power, to the power 1/64. Stops early once below `enough`.
+  function radius(c, enough = 0) {
+    const n = c.length;
+    let a = c.map((row, i) => row.map((x, j) => (i === j ? 0 : x))), log = 0;
+    for (let power = 1; ; power *= 2) {
+      let norm = 0;
+      for (const row of a) for (const x of row) norm += x * x;
+      norm = Math.sqrt(norm);
+      if (!norm) return 0;
+      log += Math.log(norm) / power;
+      if (power === 64 || Math.exp(log) <= enough) return Math.exp(log);
+      const unit = a.map((row) => row.map((x) => x / norm));
+      a = unit.map((row) => {
+        const next = new Float64Array(n);
+        for (let k = 0; k < n; k++) if (row[k]) for (let j = 0; j < n; j++) next[j] += row[k] * unit[k][j];
+        return next;
+      });
+    }
+  }
+
   class Sim {
     constructor(options = {}) {
       this.p = { ...DEFAULTS, ...options };
@@ -78,31 +123,36 @@
 
     find() { return -Math.log(1 - this.random()) * this.p.windfallMean; }
 
-    // Weight player i puts on everyone's wellbeing: U_i = sum_j w[j] * wellbeing_j.
-    // depth 1 is just i's coefficients. Each further level replaces "j's wellbeing"
-    // with "j's utility", so a friend's friend and an enemy's enemy start to count.
-    weights(i) {
+    // Weights each player i puts on everyone's wellbeing: U_i = sum_j w[i][j] * wellbeing_j.
+    // depth 1: just the coefficients.
+    // depth 2, 3, ...: "j's wellbeing" is replaced by "j's utility" that many levels deep.
+    // depth Infinity: utilities are solved for exactly. With D the self-coefficients and
+    //   O the coefficients on others, U = D v + g O U, so the weights are (I - g O)^-1 D.
+    weights() {
       const { n, depth } = this.p, c = this.c;
-      if (depth <= 1) return c[i];
-      let reach = Float64Array.from(c[i]); // care that still travels onward
-      const w = new Float64Array(n);
+      if (depth === Infinity) return solve(c, this.echo());
+      let w = c;
       for (let d = 1; d < depth; d++) {
-        const next = new Float64Array(n);
-        // Care stops at a player through their self-coefficient, or travels on.
-        // Agent i's own first step (j = i) is final.
-        for (let j = 0; j < n; j++) {
-          if (d === 1 && j === i) { w[i] += reach[i]; continue; }
-          w[j] += reach[j] * c[j][j];
-          for (let k = 0; k < n; k++) if (k !== j) next[k] += reach[j] * c[j][k];
-        }
-        reach = next;
+        w = c.map((row, i) => {
+          const next = new Float64Array(n);
+          next[i] = row[i];
+          for (let j = 0; j < n; j++) if (j !== i) for (let k = 0; k < n; k++) next[k] += row[j] * w[j][k];
+          return next;
+        });
       }
-      for (let j = 0; j < n; j++) w[j] += reach[j];
       return w;
     }
 
+    // The factor g above. It is 1 as long as care that is passed on dies out. Once it
+    // would be amplified instead (spectral radius of O above echoLimit), g shrinks to
+    // hold the radius at echoLimit. echoLimit Infinity always uses the plain inverse.
+    echo() {
+      const { echoLimit } = this.p;
+      return echoLimit === Infinity ? 1 : Math.min(1, echoLimit / radius(this.c, echoLimit));
+    }
+
     utility(i) {
-      const w = this.weights(i);
+      const w = (this.W ||= this.weights())[i];
       let u = 0;
       for (let j = 0; j < w.length; j++) u += w[j] * wellbeing(this.r[j]);
       return u;
@@ -180,7 +230,7 @@
     act(i) {
       const { n, explore, learning } = this.p;
       // Cached until a coefficient changes.
-      const W = (this.W ||= this.c.map((_, k) => this.weights(k)));
+      const W = (this.W ||= this.weights());
       let action = this.choose(i, W);
       if (this.random() < explore) {
         const j = (i + 1 + Math.floor(this.random() * (n - 1))) % n;
@@ -310,7 +360,7 @@
     };
   }
 
-  const api = { Sim, DEFAULTS, wellbeing, factions, measure, ties, gini };
+  const api = { Sim, solve, radius, DEFAULTS, wellbeing, factions, measure, ties, gini };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Trust = api;
 })(typeof self !== "undefined" ? self : this);
