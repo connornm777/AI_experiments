@@ -122,3 +122,51 @@ test("the default world splits into two consistent camps", () => {
   assert.equal(m.factions, 2);
   assert.ok(m.balance > 0.95);
 });
+
+// The next three check the propositions proved in paper/equilibria.tex.
+
+test("two camps of any size keep their signs as long as nobody raids inside a camp", () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const sim = new Sim({ n: 10, seed, explore: 0, solidarity: (seed % 5) / 4, joining: seed % 2 === 0,
+      learning: 0.05 * (1 + (seed % 4)), forgetting: 0.1 * (seed % 3) });
+    const x = Array.from({ length: 10 }, (_, i) => (i < 1 + (seed % 9) ? 1 : -1));
+    sim.c = x.map((a, i) => {
+      const row = Float64Array.from(x, (b, j) => (i === j ? 0.2 : a * b) * (0.2 + sim.random()));
+      const s = Math.hypot(...row);
+      return row.map((v) => v / s);
+    });
+    for (let t = 0; t < 60; t++) {
+      if (sim.step().some((e) => e.type === "raid" && x[e.from] === x[e.to])) break;
+      sim.c.forEach((row, i) => row.forEach((v, j) => assert.ok(i === j || v * x[i] * x[j] > 0)));
+      checked++;
+    }
+  }
+  assert.ok(checked > 500, `only ${checked} rounds were covered`);
+});
+
+test("friendship never appears without joining, solidarity and random gifts", () => {
+  const sim = new Sim({ joining: false, solidarity: 0, explore: 0, learning: 0.5 });
+  for (let t = 0; t < 200; t++) {
+    sim.step();
+    sim.c.forEach((row, i) => row.forEach((v, j) => assert.ok(i === j || v <= 0)));
+  }
+});
+
+test("the ratio of outward to self-directed care stays under its proven bound", () => {
+  const p = { n: 8, learning: 0.005, forgetting: 0.3 };
+  const sim = new Sim(p);
+  let effect = 0;
+  for (const name of ["giftEffect", "raidEffect"]) {
+    const f = sim[name].bind(sim);
+    sim[name] = (i, j, share) => { const e = f(i, j, share); effect = Math.max(effect, Math.abs(e[i]), Math.abs(e[j])); return e; };
+  }
+  let worst = 0;
+  for (let t = 0; t < 400; t++) {
+    sim.step();
+    sim.c.forEach((row, i) => row.forEach((v, j) => { if (i !== j) worst = Math.max(worst, Math.abs(v) / row[i]); }));
+  }
+  const s = sim.p.solidarity, grow = (1 + 2 * p.learning * s * effect) ** p.n;
+  assert.ok((1 - p.forgetting) * grow < 1);
+  assert.ok(worst > 0 && worst <= (grow - 1) / (2 * s) / (1 - (1 - p.forgetting) * grow));
+});

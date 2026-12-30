@@ -7,7 +7,10 @@ Open `index.html` in a browser to watch it and change the rules. There is nothin
 ```
 node --test            # tests
 node experiments.js    # the tables below, about a minute on 4 cores
+node equilibria.js     # the checks behind the paper, a few minutes on 4 cores
 ```
+
+[paper/equilibria.pdf](paper/equilibria.pdf) ([source](paper/equilibria.tex)) works out which patterns are equilibria, and separates what is proved from what is only simulated.
 
 ## The model
 
