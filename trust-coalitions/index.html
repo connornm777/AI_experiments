@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trust and coalitions</title>
+<meta name="claude:search" content="An interactive agent-based simulation of trust, friendship and rivalry. Players find resources, give to those they care about and raid others, and their coefficients of care update as they go. Watch camps form in a moving network, see the matrix of coefficients, and change the rules with sliders. Related to structural balance and signed social networks.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--soft:light-dark(#f3f2ee,#242424);--ink:light-dark(#191919,#efefef);--dim:light-dark(#5f5f5f,#a6a6a6);--rule:light-dark(#d9d8d3,#3a3a3a);
+--c0:light-dark(#257de0,#338ced);--c1:light-dark(#f47230,#e76624);--c2:light-dark(#00b894,#00a888);--c3:light-dark(#8b8b88,#8a8a87);--care:light-dark(#6a4ce2,#9887ef);--harm:light-dark(#d93a3b,#eb6263)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:24px max(16px,3vw) 56px}
+h1{font-size:clamp(30px,4.5vw,44px);line-height:1.05;font-weight:600;margin:0 0 6px;letter-spacing:-.015em}
+h2{font-size:19px;line-height:1.25;font-weight:600;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}.dim{color:var(--dim);font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:16px 0}
+button,select{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:92px}
+:focus-visible{outline:2px solid var(--care);outline-offset:2px}
+.bar label{display:flex;align-items:center;gap:8px}
+#round{font-variant-numeric:tabular-nums;font-weight:600;margin-left:auto}
+.top{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px}
+.stage{background:var(--soft);border-radius:8px;position:relative}
+canvas{display:block;width:100%;touch-action:manipulation}
+#net{height:clamp(340px,56vw,560px);cursor:pointer}
+#news{min-height:3em;margin:8px 0 0}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim);margin:8px 0 0}
+.key span::before{content:"";display:inline-block;width:18px;height:3px;border-radius:2px;background:var(--k);margin-right:6px;vertical-align:middle}
+.key .three::before{box-shadow:14px 0 var(--c1),28px 0 var(--c2);--k:var(--c0);margin-right:34px!important}.key .dot::before{width:11px;height:11px;border-radius:50%}
+#matrix{aspect-ratio:1;max-width:420px}
+.charts,.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:36px}
+svg{display:block;width:100%;height:190px;overflow:visible}svg text{font-size:13px;fill:var(--dim)}
+.knobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px 28px;margin:14px 0}
+.knobs label{display:block}.knobs b{font-weight:600}.knobs output{float:right;font-variant-numeric:tabular-nums}
+.knobs small{display:block;color:var(--dim);font-size:14px;line-height:1.35}
+input[type=range]{width:100%;height:30px;accent-color:var(--care);margin:0}.bar input{width:120px}
+section{margin-top:40px}
+table{border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}td{padding:3px 14px 3px 0}
+@media(max-width:820px){.top,.charts,.rules{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<h1>Trust and coalitions</h1>
+<p>Every player starts out caring only for themselves. Nobody is told about sides. Friends drift together, enemies drift apart, and bigger circles hold more resources.</p>
+<div class="bar">
+  <button class="main" id="play">Pause</button><button id="step">Step</button><button id="again">Restart</button><button id="fresh">New world</button>
+  <label>Speed <input type="range" id="speed" min="1" max="30" value="5"></label>
+  <span id="round"></span>
+</div>
+<div class="top">
+  <div>
+    <div class="stage"><canvas id="net" role="img" aria-label="Network of players. Friends are pulled together and enemies pushed apart."></canvas></div>
+    <div class="key"><span style="--k:var(--care)">gift</span><span style="--k:var(--harm)">raid</span><span class="dot three">camps</span><span class="dot" style="--k:var(--c3)">loner or small group</span></div>
+    <p id="news" class="dim"></p>
+  </div>
+  <div>
+    <h2>Who cares about whom</h2>
+    <p class="dim">Each row is one player's coefficients. <span style="color:var(--care)">Violet</span> is care, <span style="color:var(--harm)">red</span> is hostility. Players are sorted by camp.</p>
+    <canvas id="matrix" role="img" aria-label="Matrix of coefficients"></canvas>
+    <p id="cell" class="dim" style="min-height:1.5em;margin:6px 0"></p>
+    <label>Look at <select id="who"></select></label>
+    <div id="person" style="margin-top:8px"></div>
+  </div>
+</div>
+<div class="charts">
+  <div><h2>What players do with their turns</h2><p class="dim">Share of turns, averaged over 10 rounds</p><svg id="acts"></svg></div>
+  <div><h2>From self-interest to sides</h2><p class="dim">Balance is 1 when every friend of a friend is a friend and every enemy of an enemy is too. Averaged over 5 rounds</p><svg id="mood"></svg></div>
+</div>
+<section>
+  <h2>Change the rules</h2>
+  <p class="dim">Changes apply at once to the running world, except the number of players, which restarts it.</p>
+  <div class="bar"><label>Try <select id="preset"></select></label></div>
+  <div class="knobs" id="knobs"></div>
+</section>
+<section class="rules">
+  <div><h2>How a player decides</h2>
+  <p>Resources <i>r</i> give wellbeing <i>v</i> = log(1 + <i>r</i>), so a unit is worth more to someone poor. Player <i>i</i> has utility</p>
+  <p><i>U<sub>i</sub></i> = <i>c<sub>ii</sub> v<sub>i</sub></i> + Σ <i>c<sub>ij</sub> v<sub>j</sub></i>, with Σ<sub><i>j</i></sub> <i>c<sub>ij</sub></i>² = 1.</p>
+  <p>On their turn a player gives, raids or rests, whichever has the highest expected utility. When a raid starts, bystanders join a side if the outcome matters more to them than the cost of fighting. The larger side is likelier to win.</p></div>
+  <div><h2>How trust changes</h2>
+  <p>There is one rule. After an action, everyone asks how much it would change their own utility, and moves their coefficient for each person behind it by that amount. Then each row is scaled back so its squares sum to 1.</p>
+  <p>So a gift makes a friend, a raid makes an enemy, and fighting on the same side makes allies. Feelings for others also fade a little each round, back towards pure self-interest.</p></div>
+</section>
+</main>
+<script src="sim.js"></script>
+<script>
+{
+const { Sim, DEFAULTS, factions, measure, ties, wellbeing } = Trust;
+const $ = (id) => document.getElementById(id);
+const css = (name) => { const s = document.createElement("span"); s.style.color = `var(${name})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
+const KNOBS = [
+  ["learning", "Learning", 0, 0.3, 0.01, "How far one action moves a coefficient"],
+  ["forgetting", "Forgetting", 0, 0.4, 0.01, "How fast feelings for others fade"],
+  ["solidarity", "Solidarity", 0, 1, 0.05, "How much people judge you by what you do to others"],
+  ["selfFloor", "Minimum self-care", 0, 0.9, 0.05, "The least anyone can care about themselves"],
+  ["depth", "Depth of caring", 1, 3, 1, "At 2 or more, a friend's friends and enemies count too"],
+  ["explore", "Random gifts", 0, 0.2, 0.01, "Chance of an unprompted gift to anyone"],
+  ["windfallChance", "Chance of a find", 0.05, 1, 0.05, "How often a player finds resources"],
+  ["windfallMean", "Size of a find", 2, 40, 1, "Rare, large finds make friends more useful"],
+  ["fightCost", "Cost of fighting", 0, 0.3, 0.01, "Share of resources each fighter burns"],
+  ["stake", "Raid size", 0.1, 0.9, 0.05, "Share of the target's resources at stake"],
+  ["joining", "Joining fights", 0, 1, 1, "0 keeps bystanders out of every fight"],
+  ["n", "Players", 6, 40, 1, "Restarts the world"],
+];
+const PRESETS = [
+  ["Default: two camps", {}],
+  ["Short memories: no camps form", { forgetting: 0.2 }],
+  ["No joining, no solidarity: no camps form", { joining: false, solidarity: 0 }],
+  ["Everyone stays self-interested: endless war", { selfFloor: 0.4 }],
+  ["No solidarity: slow, messy camps", { solidarity: 0, learning: 0.1 }],
+];
+let p = { ...DEFAULTS }, sim, history, pos, camp, order, selected = -1, playing = true, carry = 0, last = 0, flashes = [], colours;
+
+function start() {
+  sim = new Sim(p); p = sim.p;
+  history = []; flashes = []; camp = new Array(p.n).fill(3);
+  order = [...Array(p.n).keys()];
+  pos = order.map((i) => ({ x: 0.33 * Math.cos((2 * Math.PI * i) / p.n), y: 0.33 * Math.sin((2 * Math.PI * i) / p.n) }));
+  selected = Math.min(selected, p.n - 1);
+  $("who").innerHTML = `<option value="-1">nobody</option>` + order.map((i) => `<option value="${i}">player ${i + 1}</option>`).join("");
+  $("who").value = selected;
+  $("news").textContent = "";
+  record({ gifts: 0, raids: 0 }); refresh();
+}
+function record(a) { const m = measure(sim); history.push({ t: sim.round, ...a, self: m.self, balance: m.balance }); if (history.length > 1500) history.shift(); }
+
+// A camp keeps its colour from round to round: match new groups to old by overlap.
+function recolour() {
+  const groups = factions(sim.c), fresh = new Array(p.n).fill(3), used = new Set();
+  const big = groups.filter((g) => g.length >= 3).slice(0, 3);
+  const pairs = big.flatMap((g, a) => [0, 1, 2].map((k) => [g.filter((i) => camp[i] === k).length, a, k])).sort((x, y) => y[0] - x[0]);
+  const got = new Map();
+  for (const [, a, k] of pairs) if (!got.has(a) && !used.has(k)) { got.set(a, k); used.add(k); }
+  big.forEach((g, a) => g.forEach((i) => { fresh[i] = got.get(a); }));
+  camp = fresh; order = groups.flatMap((g) => g.sort((a, b) => a - b));
+}
+function advance() {
+  const events = sim.step(), now = performance.now(), n = p.n;
+  const raids = events.filter((e) => e.type === "raid");
+  record({ gifts: (events.length - raids.length) / n, raids: raids.length / n });
+  flashes = flashes.filter((f) => now - f.at < 450).concat(events.map((e) => ({ ...e, at: now })));
+  const e = raids.sort((a, b) => b.attack.length + b.defend.length - a.attack.length - a.defend.length)[0];
+  const size = e && `${e.attack.length} against ${e.defend.length}`;
+  $("news").textContent = e ? `Biggest fight this round: player ${e.from + 1} raided player ${e.to + 1}, ${size}, and ${e.won ? "won" : "lost"}.` : "No fights this round.";
+}
+function refresh() {
+  recolour(); $("round").textContent = `Round ${sim.round}`;
+  drawMatrix(); drawPerson();
+  lines($("acts"), [["gifts", "Giving", "--care"], ["raids", "Raiding", "--harm"]], 0, 1, 10, (v) => Math.round(v * 100) + "%");
+  lines($("mood"), [["balance", "Balance", "--c0"], ["self", "Self-care", "--c1"]], -1, 1, 5, (v) => v.toFixed(2));
+}
+function fit(canvas) {
+  const d = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  const g = canvas.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+function relax() { // springs: warm ties pull, cold ties push, everyone needs a little room
+  const s = ties(sim.c), n = p.n;
+  for (let i = 0; i < n; i++) {
+    let fx = -0.35 * pos[i].x, fy = -0.8 * pos[i].y; // flatter, to fill a wide stage
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const dx = pos[j].x - pos[i].x, dy = pos[j].y - pos[i].y, d = Math.hypot(dx, dy) + 1e-3;
+      const pull = (s[i][j] > 0 ? 2.5 * s[i][j] * d : 0.16 * s[i][j]) - 0.016 / (d + 0.02);
+      fx += (pull * dx) / d; fy += (pull * dy) / d;
+    }
+    const k = Math.min(0.05, 0.02 / (Math.hypot(fx, fy) + 1e-9));
+    pos[i].x += k * fx; pos[i].y += k * fy;
+  }
+}
+let screen = [];
+function drawNet(now) {
+  const [g, w, h] = fit($("net")), n = p.n;
+  const xs = pos.map((q) => q.x), ys = pos.map((q) => q.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 44;
+  const k = Math.min((w - 2 * pad) / (x1 - x0 || 1), (h - 2 * pad) / (y1 - y0 || 1));
+  screen = pos.map((q, i) => ({ x: w / 2 + k * (q.x - (x0 + x1) / 2), y: h / 2 + k * (q.y - (y0 + y1) / 2), r: 5 + 2.6 * Math.sqrt(Math.min(sim.r[i], 80)) }));
+  const line = (a, b, colour, width, alpha) => { g.globalAlpha = alpha; g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
+  const s = ties(sim.c);
+  if (selected < 0) { for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (s[i][j] > 0.04) line(screen[i], screen[j], colours.dim, 1, Math.min(0.4, s[i][j])); }
+  else for (let j = 0; j < n; j++) { const c = sim.c[selected][j]; if (j !== selected && Math.abs(c) > 0.01) line(screen[selected], screen[j], c > 0 ? colours.care : colours.harm, 1 + 8 * Math.abs(c), 0.7); }
+  if (selected < 0) for (const f of flashes) {
+    const age = (now - f.at) / 450; if (age > 1) continue;
+    const a = screen[f.from], b = screen[f.to], t = Math.min(1, age * 2);
+    line(a, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, f.type === "raid" ? colours.harm : colours.care, 2, 0.8 * (1 - age));
+  }
+  g.globalAlpha = 1; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "600 13px system-ui, sans-serif";
+  screen.forEach((q, i) => {
+    g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.fillStyle = colours.camps[camp[i]]; g.fill();
+    g.lineWidth = i === selected ? 4 : 2; g.strokeStyle = i === selected ? colours.ink : colours.soft; g.stroke();
+    if (i === selected) { g.fillStyle = colours.ink; g.fillText(i + 1, q.x, q.y - q.r - 11); }
+  });
+}
+function drawMatrix() {
+  const [g, w] = fit($("matrix")), n = p.n, u = w / n;
+  order.forEach((i, a) => order.forEach((j, b) => {
+    const c = sim.c[i][j];
+    g.globalAlpha = 1; g.fillStyle = colours.soft; g.fillRect(b * u, a * u, u - 1, u - 1);
+    g.globalAlpha = Math.min(1, Math.sqrt(Math.abs(c)) * 1.3); g.fillStyle = c > 0 ? colours.care : colours.harm; g.fillRect(b * u, a * u, u - 1, u - 1);
+  }));
+  g.globalAlpha = 1;
+}
+function drawPerson() {
+  if (selected < 0) { $("person").innerHTML = `<p class="dim">Pick a player here or in the network to see their feelings.</p>`; return; }
+  const row = sim.c[selected], others = order.filter((j) => j !== selected).sort((a, b) => row[b] - row[a]);
+  const name = (j) => `player ${j + 1} (${row[j].toFixed(2)})`;
+  const likes = others.filter((j) => row[j] > 0.01).slice(0, 3).map(name), hates = others.filter((j) => row[j] < -0.01).reverse().slice(0, 3).map(name);
+  $("person").innerHTML = `<table><tr><td>Resources</td><td>${sim.r[selected].toFixed(1)}</td></tr><tr><td>Utility</td><td>${sim.utility(selected).toFixed(2)}</td></tr><tr><td>Self-care</td><td>${row[selected].toFixed(2)}</td></tr><tr><td>Closest to</td><td>${likes.join(", ") || "nobody"}</td></tr><tr><td>Most hostile to</td><td>${hates.join(", ") || "nobody"}</td></tr></table>`;
+}
+const hover = {};
+function lines(svg, series, lo, hi, window, format) {
+  const W = svg.clientWidth, H = 190, L = 38, R = 78, T = 8, B = 24, N = history.length;
+  if (!W) return;
+  const smooth = (key, i) => { const a = history.slice(Math.max(N > 1 && history[0].t === 0 && key !== "self" && key !== "balance" ? 1 : 0, i - window + 1), i + 1); return a.length ? a.reduce((s, q) => s + q[key], 0) / a.length : 0; };
+  const x = (i) => L + ((W - L - R) * i) / Math.max(N - 1, 1), y = (v) => T + ((H - T - B) * (hi - v)) / (hi - lo);
+  const stride = Math.max(1, Math.floor(N / 300)), idx = []; for (let i = N - 1; i >= 0; i -= stride) idx.unshift(i);
+  let out = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${lo < 0 ? v : format(v)}</text>`).join("");
+  out += `<text x="${L}" y="${H - 4}">${history[0].t}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">round ${history[N - 1].t}</text>`;
+  const ends = series.map(([key]) => y(smooth(key, N - 1)));
+  if (Math.abs(ends[0] - ends[1]) < 17) { const m = Math.min(Math.max((ends[0] + ends[1]) / 2, T + 9), H - B - 9), s = ends[0] <= ends[1] ? 1 : -1; ends[0] = m - 8.5 * s; ends[1] = m + 8.5 * s; }
+  series.forEach(([key, label, colour], k) => {
+    out += `<polyline fill="none" stroke="var(${colour})" stroke-width="2" stroke-linejoin="round" points="${idx.map((i) => `${x(i).toFixed(1)},${y(smooth(key, i)).toFixed(1)}`).join(" ")}"/><circle cx="${W - R + 9}" cy="${ends[k]}" r="4" fill="var(${colour})"/><text x="${W - R + 17}" y="${ends[k] + 4}">${label}</text>`;
+  });
+  if (hover[svg.id] != null) {
+    const i = Math.round(Math.min(1, Math.max(0, (hover[svg.id] - L) / (W - L - R))) * (N - 1)), right = x(i) > W / 2;
+    out += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--dim)"/><text style="fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:5px" x="${x(i) + (right ? -8 : 8)}" y="${H / 2}" text-anchor="${right ? "end" : "start"}">Round ${history[i].t}: ${series.map(([key, label]) => `${label.toLowerCase()} ${format(smooth(key, i))}`).join(", ")}</text>`;
+  }
+  svg.innerHTML = out;
+}
+function knobs() {
+  $("knobs").innerHTML = KNOBS.map(([k, label, min, max, step, hint]) => `<label for="k-${k}"><b>${label}</b><output id="o-${k}">${+p[k]}</output><input type="range" id="k-${k}" min="${min}" max="${max}" step="${step}" value="${+p[k]}"><small>${hint}</small></label>`).join("");
+  for (const [k] of KNOBS) $("k-" + k).oninput = (e) => {
+    const v = k === "joining" ? e.target.value === "1" : Number(e.target.value);
+    $("o-" + k).textContent = +v; p[k] = v; sim.W = null; $("preset").value = "";
+    if (k === "n") start();
+  };
+}
+function paint() { colours = { ink: css("--ink"), dim: css("--dim"), soft: css("--soft"), care: css("--care"), harm: css("--harm"), camps: ["--c0", "--c1", "--c2", "--c3"].map(css) }; }
+function setPlaying(on) { playing = on; $("play").textContent = on ? "Pause" : "Play"; }
+function pick(i) { selected = i; $("who").value = i; drawPerson(); }
+function frame(now) {
+  const dt = Math.min(0.2, (now - last) / 1000); last = now;
+  if (playing) {
+    carry = Math.min(carry + dt * $("speed").value, 3);
+    if (carry >= 1) { while (carry >= 1) { advance(); carry--; } refresh(); }
+  }
+  relax(); drawNet(now); requestAnimationFrame(frame);
+}
+$("play").onclick = () => setPlaying(!playing);
+$("step").onclick = () => { setPlaying(false); advance(); refresh(); };
+$("again").onclick = start;
+$("fresh").onclick = () => { p.seed = 1 + Math.floor(Math.random() * 1e6); start(); };
+$("who").onchange = (e) => pick(Number(e.target.value));
+$("net").onclick = (e) => { const b = e.target.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; const i = screen.findIndex((q) => Math.hypot(q.x - x, q.y - y) < Math.max(q.r, 14)); pick(i === selected ? -1 : i); };
+$("matrix").onpointermove = (e) => { const b = e.target.getBoundingClientRect(), at = (v) => order[Math.min(p.n - 1, Math.max(0, Math.floor((v / b.width) * p.n)))]; const i = at(e.clientY - b.top), j = at(e.clientX - b.left); $("cell").textContent = i === j ? `Player ${i + 1} about themselves: ${sim.c[i][i].toFixed(2)}` : `Player ${i + 1} about player ${j + 1}: ${sim.c[i][j].toFixed(2)}`; };
+$("matrix").onpointerleave = () => { $("cell").textContent = ""; };
+for (const id of ["acts", "mood"]) { $(id).onpointermove = (e) => { hover[id] = e.clientX - $(id).getBoundingClientRect().left; if (!playing) refresh(); }; $(id).onpointerleave = () => { hover[id] = null; if (!playing) refresh(); }; }
+$("preset").innerHTML = `<option value="">custom rules</option>` + PRESETS.map(([label], i) => `<option value="${i}">${label}</option>`).join("");
+$("preset").value = "0";
+$("preset").onchange = (e) => { if (e.target.value === "") return; p = { ...DEFAULTS, seed: p.seed, ...PRESETS[e.target.value][1] }; knobs(); start(); setPlaying(true); };
+const repaint = () => { paint(); refresh(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", repaint);
+new MutationObserver(repaint).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+const boot = (saved) => {
+  if (saved && saved.p) { p = { ...DEFAULTS, ...saved.p }; $("preset").value = saved.preset || ""; }
+  paint(); knobs(); start();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { for (let i = 0; i < 60; i++) advance(); for (let i = 0; i < 300; i++) relax(); flashes = []; refresh(); setPlaying(false); }
+  new ResizeObserver(refresh).observe($("acts"));
+  requestAnimationFrame(frame);
+};
+window.claude?.hot?.snapshot?.(() => ({ p, preset: $("preset").value }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot();
+}
+</script>
+</body>
+</html>
