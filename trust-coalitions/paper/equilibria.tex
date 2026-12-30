@@ -24,7 +24,7 @@
 
 \begin{abstract}
 \noindent
-We study players whose utility is their own wellbeing plus signed coefficients on the wellbeing of others, where the squares of each player's coefficients sum to one. Players give to or raid each other, and coefficients move with the effect of each action. In simulation, self-interested players usually split into two hostile camps. We ask whether that is provable. Three things are. A two-camp pattern of signs, once reached, persists for as long as nobody raids inside their own camp. Among patterns in which everyone is a friend or an enemy, only those with at most two camps are reinforced by every raid between enemies. And when learning is slow relative to forgetting, players stay close to self-interest. So two camps are \emph{an} equilibrium, not \emph{the} equilibrium: every way of dividing the players is one, and other parameters give self-interest, universal hostility or universal friendship. We do not have a proof that the system reaches two camps from self-interest. That part rests on simulation.
+We study players whose utility is their own wellbeing plus signed coefficients on the wellbeing of others, where the squares of each player's coefficients sum to one. Players give to or raid each other, and coefficients move with the effect of each action. In simulation, self-interested players usually split into two hostile camps. We ask whether that is provable. Three things are. A two-camp pattern of signs, once reached, persists for as long as nobody raids inside their own camp. Among patterns in which everyone is a friend or an enemy, only those with at most two camps are reinforced by every raid between enemies. And when learning is slow relative to forgetting, players stay close to self-interest. So two camps are \emph{an} equilibrium, not \emph{the} equilibrium: every way of dividing the players is one, and other parameters give self-interest, universal hostility or universal friendship. We do not have a proof that the system reaches two camps from self-interest. That part rests on simulation. Finally, we let players care about each other's utility without limit, which means inverting the matrix of coefficients. The plain inverse reverses the meaning of friendship once camps are strong. A damped version keeps it, and gives two camps at permanent war.
 \end{abstract}
 
 \section{The model}
@@ -34,7 +34,7 @@ There are $n$ players. Player $i$ holds resources $r_i\ge 0$ with wellbeing $v_i
 U_i=\sum_{j=1}^n c_{ij}v_j ,\qquad \sum_{j=1}^n c_{ij}^2=1 .
 \label{eq:utility}
 \end{equation}
-Everyone starts self-interested: $c_{ii}=1$ and $c_{ij}=0$ for $j\ne i$. This is the simulation's default, in which players care about others' wellbeing. Caring about others' \emph{utility} is an option in the code and is not analysed here.
+Everyone starts self-interested: $c_{ii}=1$ and $c_{ij}=0$ for $j\ne i$. Here players care about others' wellbeing, which the code calls depth~1. Section~\ref{sec:inf} replaces $v_j$ by $U_j$, so that players care about others' \emph{utility}. Everything before that section is about depth~1.
 
 \paragraph{Each round.} Resources shrink by 10\%, and each player has a 25\% chance of a random find. Every coefficient on another player is multiplied by $1-\fgt$ (\emph{forgetting}), and rows are rescaled to satisfy \eqref{eq:utility}. Then each player, in random order, takes the action with the highest expected utility:
 \begin{itemize}[nosep]
@@ -153,7 +153,7 @@ With fewer raids, care drains back to the self, and self-interested players raid
 
 \section{Comparison with simulation}
 
-All runs use the defaults unless stated, with 8 random seeds per setting. They can be repeated with \texttt{node equilibria.js}.
+All runs use depth~1 and the defaults unless stated, with 8 random seeds per setting. They can be repeated with \texttt{node equilibria.js}.
 
 \paragraph{Conflict level.} Figure~\ref{fig:raids} compares \eqref{eq:raids} with the measured rate, using the measured $\avg{g+l}$. For the 13 settings with $n=24$, forgetting varies thirtyfold and the measured rate is 2 to about 30\% above the prediction, and within 10\% for all but the two lowest rates. The formula fails for larger groups: $n=32$ gives $0.84$ raids per round against a prediction of $1.87$, and $n=40$ gives $8.20$ against $2.00$. We have not explained this. The neglected effect of gifts is one candidate.
 
@@ -234,13 +234,57 @@ The model never comes to rest, since finds, raids and gifts continue. ``Equilibr
 
 \paragraph{Between regimes.} Near the formation threshold without joining ($\fgt/\eta=1$), runs did not settle. Alliances existed, but about half of all signs changed over 400 rounds. We do not know whether this is a separate regime or slow convergence.
 
+\section{Infinite depth of caring}\label{sec:inf}
+
+Now let players care about each other's utility:
+\begin{equation}
+U_i=c_{ii}v_i+\sum_{j\ne i}c_{ij}U_j,\qquad\text{so}\qquad U=(I-O)^{-1}Dv ,
+\end{equation}
+with $D$ the diagonal and $O$ the off-diagonal part of the coefficient matrix. Write $W=(I-O)^{-1}D$. Decisions, side-taking and judgements use $W$ in place of $c$, and learning still changes $c$.
+
+When the spectral radius $\rho(O)$ is below one, $W=\sum_{k\ge0}O^kD$, the limit of ever deeper caring. Unit rows do not guarantee that. With equal strengths $b$ in two camps, $\rho(O)=(n-1)b$, which can reach $\sqrt{n-1}\approx4.8$ for $n=24$.
+
+\begin{proposition}[The plain inverse reverses friendship]\label{prop:flip}
+Let $c_{kk}=d>0$ and $c_{ka}=b\,x_kx_a$ for $a\neq k$, with $b>0$ and $(n-1)b\ne1$. Then for $a\ne k$
+\begin{equation}
+W_{ka}=\frac{d\,b\,x_kx_a}{(1+b)\,\bigl(1-(n-1)b\bigr)} .
+\end{equation}
+So once $(n-1)b>1$, campmates get negative weight and enemies positive weight.
+\end{proposition}
+\begin{proof}
+Here $I-O=(1+b)I-b\,xx^{\top}$ and $x^\top x=n$. The Sherman--Morrison formula gives
+\[
+(I-O)^{-1}=\frac1{1+b}\Bigl(I+\frac{b\,xx^\top}{1-(n-1)b}\Bigr),
+\]
+and multiplying by $dI$ gives the result.
+\end{proof}
+
+The inverse exists here, but it no longer describes deeper and deeper caring. In simulation, no run in 12 ended in two stable camps. Over rounds 200 to 300 of six runs, 92\% of raids hit someone on whom the raider had a \emph{positive} coefficient, and $\rho(O)$ averaged $1.3$. Coalitions that grow strong reverse and break up.
+
+\paragraph{Damping.} We therefore use $U=(I-\gamma O)^{-1}Dv$ with
+\begin{equation}
+\gamma=\min\{1,\ \theta/\rho(O)\},\qquad \theta=0.9 .
+\end{equation}
+This is the exact solution whenever $\rho(O)\le\theta$, and otherwise shrinks passed-on care just enough for the sum to converge. The code uses a slight overestimate of $\rho(O)$, which errs towards convergence.
+
+\begin{proposition}[Two camps under damping]\label{prop:damp}
+If the coefficients have the two-camp pattern $x$ and $\gamma\rho(O)<1$, then $x_kx_aW_{ka}\geq0$ for all $k,a$ and $W_{kk}>0$. Hence a raid across camps pushes no coefficient against the pattern, as in Theorem~\ref{thm:persist}.
+\end{proposition}
+\begin{proof}
+Let $X=\operatorname{diag}(x)$. The pattern says that $XOX$ has non-negative entries, so $XWX=\sum_k\gamma^k(XOX)^kD$ also does, and its $k=0$ term makes the diagonal positive. With $W$ in place of $c$, the raid part of the proof of Theorem~\ref{thm:persist} used only these signs.
+\end{proof}
+
+The gift part does not carry over. There, the weight that the update adds to $c_{ki}$ was proportional to $c_{ki}$ itself, and now it is not, so an over-generous gift inside a camp could in principle turn a weak tie.
+
+\paragraph{What the simulation shows.} With damping, all 12 runs ended in two camps, but 95\% of turns were spent raiding, against 8\% at depth~1. A likely reason is that every chain of caring ends in someone's self-coefficient: $W_{ka}$ is proportional to $c_{aa}$. When all self-care shrinks together, all weights shrink together, and a player's own wellbeing keeps its relative weight. At depth~1 that relative weight falls almost to zero, which is what lets campmates share. The result depends on $\theta$: with $\theta=0.5$ no camps formed at the default learning rate.
+
 \section{What remains open}
 
 \begin{enumerate}[nosep]
 \item \textbf{Convergence.} We have not proved that two camps are reached from self-interest. Theorem~\ref{thm:two} shows that other sign patterns are eroded, but it does not rule out cycles or lasting disorder. In related continuous models, where a matrix of opinions follows $\dot X=X^2$, convergence to balance is proved for generic starting points~\cite{marvel}, following simulations in~\cite{kul}. Our rule is different: it is random, bounded, asymmetric and driven by choices. Those proofs do not carry over directly.
 \item \textbf{The formation threshold}, whose scaling we can explain but not its value.
 \item \textbf{Large groups}, where \eqref{eq:raids} fails.
-\item \textbf{Geography and depth.} Everyone here can reach and observe everyone, and Theorem~\ref{thm:two} needs every pair to have an opinion of each other. On a sparse network more than two camps may be stable. Caring about others' utility is also untested here.
+\item \textbf{Geography and depth.} Everyone here can reach and observe everyone, and Theorem~\ref{thm:two} needs every pair to have an opinion of each other. On a sparse network more than two camps may be stable. At infinite depth, the thresholds of Section~3 have not been worked out.
 \end{enumerate}
 
 \begin{thebibliography}{9}

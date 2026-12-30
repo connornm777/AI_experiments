@@ -1,14 +1,14 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Sim, DEFAULTS, factions, gini, measure } = require("./sim.js");
+const { Sim, DEFAULTS, radius, factions, gini, measure } = require("./sim.js");
 
 const near = (a, b, tolerance = 1e-9) => assert.ok(Math.abs(a - b) < tolerance, `${a} is not close to ${b}`);
 const total = (r) => r.reduce((a, b) => a + b, 0);
 
 // A small world with chosen coefficients (each row is scaled to unit length) and resources.
 function world(rows, resources, options = {}) {
-  const sim = new Sim({ n: rows.length, explore: 0, ...options });
+  const sim = new Sim({ n: rows.length, explore: 0, depth: 1, ...options });
   rows.forEach((row, i) => { const s = Math.hypot(...row); sim.c[i] = Float64Array.from(row, (x) => x / s); });
   sim.r = Float64Array.from(resources);
   return sim;
@@ -95,7 +95,7 @@ test("deeper caring follows U_i = c_ii v_i + sum_j c_ij U_j, cut off at the give
     expected = c.map((row, i) => Array.from({ length: n }, (_, k) =>
       (k === i ? row[i] : 0) + row.reduce((s, x, j) => s + (j === i ? 0 : x * expected[j][k]), 0)));
     sim.p.depth = depth;
-    for (let i = 0; i < n; i++) sim.weights(i).forEach((x, k) => near(x, expected[i][k]));
+    sim.weights().forEach((row, i) => row.forEach((x, k) => near(x, expected[i][k])));
   }
 });
 
@@ -128,7 +128,7 @@ test("the default world splits into two consistent camps", () => {
 test("two camps of any size keep their signs as long as nobody raids inside a camp", () => {
   let checked = 0;
   for (let seed = 1; seed <= 40; seed++) {
-    const sim = new Sim({ n: 10, seed, explore: 0, solidarity: (seed % 5) / 4, joining: seed % 2 === 0,
+    const sim = new Sim({ n: 10, seed, depth: 1, explore: 0, solidarity: (seed % 5) / 4, joining: seed % 2 === 0,
       learning: 0.05 * (1 + (seed % 4)), forgetting: 0.1 * (seed % 3) });
     const x = Array.from({ length: 10 }, (_, i) => (i < 1 + (seed % 9) ? 1 : -1));
     sim.c = x.map((a, i) => {
@@ -146,7 +146,7 @@ test("two camps of any size keep their signs as long as nobody raids inside a ca
 });
 
 test("friendship never appears without joining, solidarity and random gifts", () => {
-  const sim = new Sim({ joining: false, solidarity: 0, explore: 0, learning: 0.5 });
+  const sim = new Sim({ depth: 1, joining: false, solidarity: 0, explore: 0, learning: 0.5 });
   for (let t = 0; t < 200; t++) {
     sim.step();
     sim.c.forEach((row, i) => row.forEach((v, j) => assert.ok(i === j || v <= 0)));
@@ -154,7 +154,7 @@ test("friendship never appears without joining, solidarity and random gifts", ()
 });
 
 test("the ratio of outward to self-directed care stays under its proven bound", () => {
-  const p = { n: 8, learning: 0.005, forgetting: 0.3 };
+  const p = { n: 8, depth: 1, learning: 0.005, forgetting: 0.3 };
   const sim = new Sim(p);
   let effect = 0;
   for (const name of ["giftEffect", "raidEffect"]) {
@@ -169,4 +169,39 @@ test("the ratio of outward to self-directed care stays under its proven bound", 
   const s = sim.p.solidarity, grow = (1 + 2 * p.learning * s * effect) ** p.n;
   assert.ok((1 - p.forgetting) * grow < 1);
   assert.ok(worst > 0 && worst <= (grow - 1) / (2 * s) / (1 - (1 - p.forgetting) * grow));
+});
+
+// Equal-strength camps: x[i] is player i's camp, b the strength of every tie.
+const camps = (x, b) => x.map((a, i) => Float64Array.from(x, (y, j) => (i === j ? Math.sqrt(1 - (x.length - 1) * b * b) : a * y * b)));
+
+test("infinite depth solves U = D v + g O U", () => {
+  for (const echoLimit of [0.9, Infinity]) {
+    const sim = new Sim({ echoLimit }).run(80), g = sim.echo();
+    const v = Array.from(sim.r, (r) => Math.log(1 + r)), u = v.map((_, i) => sim.utility(i));
+    u.forEach((x, i) => near(x, sim.c[i].reduce((s, c, j) => s + (i === j ? c * v[i] : g * c * u[j]), 0), 1e-6));
+  }
+});
+
+test("infinite depth is the limit of ever deeper caring when care is weak", () => {
+  const sim = world([[5, 1, -1], [1, 5, 1], [-1, 2, 5]], [1, 2, 3], { depth: 60 });
+  const deep = sim.weights();
+  sim.p.depth = Infinity;
+  assert.equal(sim.echo(), 1);
+  sim.weights().forEach((row, i) => row.forEach((x, j) => near(x, deep[i][j])));
+});
+
+test("the echo limit holds the spectral radius below 1 and keeps friends friends", () => {
+  const x = [1, 1, 1, -1, -1, -1, -1, 1], sim = new Sim({ n: 8 });
+  sim.c = camps(x, 0.35); // true radius 7 * 0.35 = 2.45
+  const r = radius(sim.c);
+  assert.ok(r >= 2.45 - 1e-9 && r < 2.45 * 1.05, `radius ${r}`);
+  sim.weights().forEach((row, i) => row.forEach((w, j) => assert.ok(w * x[i] * x[j] > 0)));
+});
+
+test("the plain inverse turns friends into enemies once camps are strong", () => {
+  const x = [1, 1, 1, 1, -1, -1, -1, -1], sim = new Sim({ n: 8, echoLimit: Infinity });
+  for (const [b, sign] of [[0.1, 1], [0.35, -1]]) { // radius 0.7, then 2.45
+    sim.c = camps(x, b);
+    sim.weights().forEach((row, i) => row.forEach((w, j) => { if (i !== j) assert.ok(sign * w * x[i] * x[j] > 0); }));
+  }
 });

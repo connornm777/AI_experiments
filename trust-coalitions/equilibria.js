@@ -15,7 +15,7 @@ function plant(sim, sizes) {
 }
 
 function trial({ options, sizes, rounds, seed, then }) {
-  const sim = new Sim({ ...options, seed });
+  const sim = new Sim({ depth: 1, ...options, seed }) /* the paper's main setting */;
   if (sizes) plant(sim, sizes);
   if (then) { sim.run(200); Object.assign(sim.p, then); }
   const half = Math.floor(rounds / 2);

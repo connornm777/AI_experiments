@@ -6,7 +6,7 @@ Open `index.html` in a browser to watch it and change the rules. There is nothin
 
 ```
 node --test            # tests
-node experiments.js    # the tables below, about a minute on 4 cores
+node experiments.js    # the tables below, a few minutes on 4 cores
 node equilibria.js     # the checks behind the paper, a few minutes on 4 cores
 ```
 
@@ -18,9 +18,19 @@ node equilibria.js     # the checks behind the paper, a few minutes on 4 cores
 
 **Caring.** *c_ij* is how much *i* cares about *j*: positive for a friend, negative for an enemy. Utility is
 
-    U_i = c_ii v_i + sum over j of c_ij v_j,    with the squares of row i summing to 1
+    U_i = c_ii v_i + sum over j of c_ij U_j,    with the squares of row i summing to 1
 
-Everyone starts with *c_ii* = 1 and zeros elsewhere. Setting `depth` to 2 or more replaces *v_j* with *j*'s own utility, cut off after that many levels. The unlimited version can blow up when players care strongly about each other, so it is not offered.
+Everyone starts with *c_ii* = 1 and zeros elsewhere.
+
+**Depth of caring.** Utilities depend on each other, so they are solved for together at every step. With *D* the self-coefficients and *O* the coefficients on others,
+
+    U = (I - g O)^-1 D v
+
+Unit rows do not keep this well behaved. With two camps of 24 players in all, passing care on once multiplies it by up to 4.8 (the spectral radius of *O*), so the sum over ever deeper caring diverges. The matrix can still be inverted, but the answer has the wrong sign: helping a friend *lowers* your utility. So:
+
+- **Default** (`depth: Infinity, echoLimit: 0.9`): *g* = 1, the exact solution, while the radius is below 0.9. Above that, *g* shrinks to hold *g* times the radius at 0.9.
+- **Plain inverse** (`echoLimit: Infinity`): always *g* = 1.
+- **Finite depth** (`depth: 1`, `2`, ...): stop after that many levels. Depth 1 replaces *U_j* with *v_j*, so players care about others' wellbeing only.
 
 **Actions.** In random order, each player does whichever of these has the highest expected utility:
 
@@ -36,15 +46,23 @@ There is also a 3% chance of an unprompted gift to a random player.
 - `solidarity` scales the part of the judgement that comes through other people. At 0, I only judge you by what you do to me. Above 0, hurting my friend makes me dislike you and hurting my enemy makes me like you.
 - Every round, feelings for others shrink by `forgetting`, so an unused relationship drifts back towards self-interest.
 
-## What happens
+## What happens at infinite depth
+
+- **Default: two camps, permanently at war.** Camps still form in all 12 runs, but 95% of turns go to raiding and resources collapse. The same happens from depth 2 on. Every chain of caring ends in somebody's self-care, so a player's own wellbeing always keeps a solid weight, much like setting a minimum self-care at depth 1.
+- **Plain inverse: friendship means the opposite.** Stable camps never form. Over rounds 200 to 300 of 6 runs, 92% of raids hit someone the raider had a *positive* coefficient on, and almost all gifts went to people with a negative one. Camps undo themselves as soon as they get strong.
+- **The echo limit matters.** At 0.5, no camps form at the default learning rate. At 0.99 there is somewhat more sharing.
+
+## What happens at depth 1
+
+These findings, their tables and the paper's main analysis use `depth: 1`.
 
 Averages over 12 seeds, each run for 400 rounds with 24 players unless stated. Activity and resources are averaged over the last 100 rounds. "Two camps" means that two groups hold over 90% of players, the smaller has at least a quarter, and balance is above 0.5. Balance is +1 when every trio is consistent (a friend of a friend is a friend, an enemy of an enemy is a friend). Friends and enemies are mutual ones per player.
 
-1. **Two camps form in all 12 default runs.** Self-interest first means everyone raids everyone. Small alliances appear, and then the whole population tips into two sides.
+1. **Two camps form in all 12 runs.** Self-interest first means everyone raids everyone. Small alliances appear, and then the whole population tips into two sides.
 2. **It is a tipping point.** Camps form when feelings fade by 8% a round and in no run at 12%. But once formed, they survive even 40%. Trust is much harder to start than to keep.
 3. **Camps come from taking sides.** They need either joining fights or judging people by how they treat others. With both removed no camps form, even with learning ten times higher. Random gifts are not needed at all.
 4. **Solidarity brings some peace.** Without it the two camps still form but fight constantly and stay poor.
-5. **Keeping some self-interest makes things worse.** By default, self-care falls almost to zero inside a camp, and players mostly share. If everyone must keep a self-coefficient of at least 0.1, the camps raid each other most of the time and resources collapse.
+5. **Keeping some self-interest makes things worse.** With no minimum, self-care falls almost to zero inside a camp, and players mostly share. If everyone must keep a self-coefficient of at least 0.1, the camps raid each other most of the time and resources collapse.
 
 The fifth result depends on a quirk worth knowing about: players judge everyone except themselves, so nothing pushes self-care back up apart from forgetting. Set `selfFloor` if that seems unrealistic.
 
@@ -112,3 +130,25 @@ The model also has no geography: everyone can see, help and raid everyone. That 
 | 16 | 12/12 | 0.02 | 7.1 | 7.9 | 1.00 | 8.6 | 87% | 13% |
 | 24 | 12/12 | 0.02 | 11.1 | 11.9 | 1.00 | 9.0 | 92% | 8% |
 | 40 | 12/12 | 0.00 | 19.1 | 19.9 | 1.00 | 5.2 | 55% | 45% |
+
+### Depth of caring
+
+| Setting | Runs ending in two camps | Self-care | Friends | Enemies | Balance | Resources | Turns spent giving | Turns spent raiding |
+|---|---|---|---|---|---|---|---|---|
+| depth 1 | 12/12 | 0.02 | 11.1 | 11.9 | 1.00 | 9.0 | 92% | 8% |
+| depth 2 | 12/12 | 0.00 | 11.1 | 11.9 | 1.00 | 0.5 | 15% | 85% |
+| depth 3 | 12/12 | 0.00 | 11.1 | 11.9 | 1.00 | 0.5 | 16% | 84% |
+| infinite, echo limit 0.5 | 0/12 | 0.89 | 0.2 | 5.0 | 0.69 | 5.1 | 3% | 97% |
+| infinite, echo limit 0.9 (default) | 12/12 | 0.04 | 11.1 | 11.9 | 1.00 | 0.4 | 5% | 95% |
+| infinite, echo limit 0.99 | 12/12 | 0.00 | 11.4 | 11.6 | 1.00 | 0.5 | 15% | 85% |
+| infinite, plain inverse | 0/12 | 0.46 | 5.4 | 6.1 | 0.49 | 5.8 | 85% | 15% |
+
+### How fast feelings fade, at infinite depth
+
+| Setting | Runs ending in two camps | Self-care | Friends | Enemies | Balance | Resources | Turns spent giving | Turns spent raiding |
+|---|---|---|---|---|---|---|---|---|
+| 0.02 | 12/12 | 0.02 | 11.0 | 12.0 | 1.00 | 0.4 | 5% | 95% |
+| 0.05 | 12/12 | 0.04 | 11.1 | 11.9 | 1.00 | 0.4 | 5% | 95% |
+| 0.08 | 12/12 | 0.07 | 11.0 | 12.0 | 1.00 | 0.4 | 5% | 95% |
+| 0.1 | 10/12 | 0.24 | 9.2 | 10.3 | 0.76 | 1.3 | 5% | 95% |
+| 0.12 | 2/12 | 0.84 | 1.8 | 3.2 | -0.37 | 4.5 | 3% | 96% |
